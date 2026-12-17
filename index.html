@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registro de ponto</title>
+<style>
+:root{color-scheme:light dark}
+body{font-family:system-ui,sans-serif;max-width:360px;margin:0 auto;padding:24px}
+#relogio{font-size:3.5rem;font-variant-numeric:tabular-nums;text-align:center;margin:16px 0}
+input,button{box-sizing:border-box;width:100%;font-size:1.1rem;padding:14px;margin:6px 0;border-radius:8px;border:1px solid #888}
+button{color:#fff;border:0;background:#17663a}
+button.saida{background:#9a3412}
+button:disabled{opacity:.5}
+#msg{text-align:center;min-height:3em}
+</style>
+</head>
+<body>
+<p><a href="gestao.html">Gestão de funcionários</a></p>
+<h1>Registro de ponto</h1>
+<div id="relogio"></div>
+<input id="matricula" placeholder="Matrícula" inputmode="numeric">
+<input id="pin" placeholder="PIN" type="password" inputmode="numeric">
+<button onclick="registrar('Entrada')">Registrar entrada</button>
+<button class="saida" onclick="registrar('Saida')">Registrar saída</button>
+<p id="msg" role="status"></p>
+<script>
+const URL_API = 'https://script.google.com/macros/s/AKfycbxmi9qGIaH8vSHni_WyFh4964QBhDtFBkknbV6dbkKieI0GX3tdjv5OrhWR3QmjOaDBYg/exec';
+const $ = id => document.getElementById(id);
+setInterval(() => $('relogio').textContent = new Date().toLocaleTimeString('pt-BR'), 500);
+function travar(v){ document.querySelectorAll('button').forEach(b => b.disabled = v); }
+function registrar(tipo){
+  travar(true);
+  $('msg').textContent = 'Obtendo localização…';
+  navigator.geolocation.getCurrentPosition(async pos => {
+    try {
+      const r = await fetch(URL_API, {method:'POST', body: JSON.stringify({
+        matricula: $('matricula').value.trim(), pin: $('pin').value.trim(), tipo,
+        lat: pos.coords.latitude, lng: pos.coords.longitude, precisao: pos.coords.accuracy})});
+      const j = await r.json();
+      $('msg').textContent = j.msg;
+      if (j.ok) $('pin').value = '';
+    } catch (e) {
+      $('msg').textContent = 'Sem confirmação do servidor. Verifique a internet e confira com o RH antes de repetir.';
+    }
+    travar(false);
+  }, () => {
+    $('msg').textContent = 'Ative o GPS e permita o acesso à localização.';
+    travar(false);
+  }, {enableHighAccuracy:true, timeout:15000, maximumAge:0});
+}
+</script>
+</body>
+</html>

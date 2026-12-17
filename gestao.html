@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestão de funcionários</title>
+<style>
+:root{color-scheme:light dark}
+body{font-family:system-ui,sans-serif;max-width:420px;margin:0 auto;padding:24px}
+input,select,button{box-sizing:border-box;width:100%;font-size:1rem;padding:10px;margin:4px 0}
+#dias{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+#dias input{padding:6px 0;text-align:center}
+#farol{display:flex;gap:12px;align-items:center;margin:12px 0}
+#luz{flex:none;width:44px;height:44px;border-radius:50%}
+</style>
+</head>
+<body>
+<p><a href="index.html">Voltar ao ponto</a></p>
+<h1>Gestão de funcionários</h1>
+<input id="senha" type="password" placeholder="Senha de gestão">
+<input id="matricula" placeholder="Matrícula">
+<input id="nome" placeholder="Nome completo">
+<input id="pin" placeholder="PIN do funcionário" inputmode="numeric">
+<label>Jornada vale a partir de<input id="desde" type="date"></label>
+<select id="escala">
+  <option value="8,8,8,8,8,0,0">5x2, 40h (8h por dia)</option>
+  <option value="8.4,8.4,8.4,8.4,8.4,0,0">5x2, 42h (8h24 por dia)</option>
+  <option value="6,6,6,6,6,0,0">5x2, 30h (6h por dia)</option>
+  <option value="11,0,0,0,0,0,0">12x36 (11h por plantão)</option>
+  <option value="custom">Personalizada</option>
+</select>
+<p>Horas por dia, sem o intervalo (segunda a domingo). Na 12x36, use só o primeiro campo.</p>
+<div id="dias"></div>
+<div id="farol"><span id="luz"></span><div><b id="total"></b><br><span id="aviso"></span></div></div>
+<button onclick="salvar()">Salvar cadastro</button>
+<p id="msg" role="status"></p>
+<script>
+const URL_API = 'https://script.google.com/macros/s/AKfycbxmi9qGIaH8vSHni_WyFh4964QBhDtFBkknbV6dbkKieI0GX3tdjv5OrhWR3QmjOaDBYg/exec';
+const $ = id => document.getElementById(id);
+['S','T','Q','Q','S','S','D'].forEach(n => $('dias').insertAdjacentHTML('beforeend',
+  '<label>' + n + '<input type="number" min="0" max="12" step="0.1"></label>'));
+const campos = [...document.querySelectorAll('#dias input')];
+const horas = () => campos.map(c => Number(c.value) || 0);
+const e12 = () => $('escala').selectedIndex === 3;
+function farol(){
+  const h = horas(), lim = new Date() >= new Date('2027-12-16T00:00') ? 40 : 42;
+  let cor = '#15803d', txt = 'Dentro do limite semanal, com duas folgas.';
+  let total = h.reduce((a, b) => a + b, 0);
+  if (e12()) {
+    total = h[0] * 3.5;
+    cor = '#d97706'; txt = 'Média semanal. A 12x36 exige acordo escrito ou coletivo: confirme com o contador.';
+  } else if (Math.max(...h) > 8) {
+    cor = '#d97706'; txt = 'Há dia acima de 8h: exige acordo de compensação.';
+  }
+  const erros = [];
+  if (total > lim + 0.01) erros.push('passa de ' + lim + 'h semanais');
+  if (!e12() && h.filter(x => x === 0).length < 2) erros.push('tem menos de duas folgas');
+  if (Math.max(...h) > (e12() ? 12 : 10)) erros.push('dia longo demais');
+  if (erros.length) { cor = '#b91c1c'; txt = 'Irregular: ' + erros.join('; ') + '.'; }
+  if (!total) { cor = '#888'; txt = 'Informe as horas.'; }
+  $('luz').style.background = cor;
+  $('total').textContent = total.toFixed(1).replace('.', ',') + ' horas por semana';
+  $('aviso').textContent = txt;
+}
+$('escala').onchange = () => {
+  const v = $('escala').value;
+  if (v !== 'custom') v.split(',').forEach((x, i) => campos[i].value = x);
+  farol();
+};
+campos.forEach(c => c.oninput = farol);
+$('escala').onchange();
+async function salvar(){
+  $('msg').textContent = 'Salvando…';
+  const dado = {acao:'salvar', horas:horas(), escala: e12() ? '12x36' : $('escala').selectedOptions[0].text};
+  ['senha','matricula','nome','pin','desde'].forEach(k => dado[k] = $(k).value);
+  try {
+    const r = await fetch(URL_API, {method:'POST', body: JSON.stringify(dado)});
+    $('msg').textContent = (await r.json()).msg;
+  } catch (e) { $('msg').textContent = 'Sem resposta do servidor. Confira a planilha antes de repetir.'; }
+}
+</script>
+</body>
+</html>
